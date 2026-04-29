@@ -1,0 +1,140 @@
+.page-flip-container {
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+}
+
+.page-flip-container * {
+  box-sizing: border-box;
+}
+
+.page-flip-stage {
+  transform-style: preserve-3d;
+  perspective: 1500px;
+}
+
+.page-content-wrapper {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+.page-background {
+  will-change: transform;
+}
+
+.flipping-page {
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.flipping-page-background {
+  transform-style: preserve-3d;
+}
+
+.next-page-preview,
+.prev-page-preview {
+  pointer-events: none;
+}
+
+.page-navigation-hint {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  transform: translateY(-50%);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hint-left,
+.hint-right {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+
+.hint-icon {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+  font-size: 18px;
+  color: #333;
+  transition: all 0.2s ease;
+}
+
+.hint-icon:hover {
+  background: rgba(255, 255, 255, 1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  transform: scale(1.1);
+}
+
+.page-indicator {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  background: rgba(0, 0, 0, 0.7);
+  color: white;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 500;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.default-page-content {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #333;
+  text-align: center;
+}
+
+.default-page-content h2 {
+  font-size: 24px;
+  font-weight: 600;
+  margin-bottom: 16px;
+  color: #1a1a1a;
+}
+
+.default-page-content p {
+  font-size: 14px;
+  color: #666;
+  margin: 8px 0;
+  line-height: 1.6;
+}
+
+@media (max-width: 768px) {
+  .hint-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+  }
+
+  .page-indicator {
+    bottom: 12px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-content-wrapper,
+  .flipping-page,
+  .hint-icon {
+    transition: none !important;
+    animation: none !important;
+  }
+}
