@@ -428,7 +428,7 @@ export const Reader: React.FC = () => {
 
         <div className="header-actions">
           <motion.button
-            className={`action-btn ${!showHighlights ? 'active' : ''}`}
+            className={`action-btn ${showHighlights ? 'active' : ''}`}
             onClick={toggleShowHighlights}
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
