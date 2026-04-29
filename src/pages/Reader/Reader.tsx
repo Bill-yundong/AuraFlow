@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAppStore } from '../../stores/appStore';
 import { PageFlip } from '../../components/PageFlip/PageFlip';
@@ -117,9 +117,15 @@ def XOR(x1, x2):
 与门、或门是单层感知机，而异或门是 2 层感知机。叠加了多层的感知机也称为多层感知机。通过这样的结构（2 层结构），感知机终于可以表示异或门了。`
 };
 
+const PAGE_FLIP_CONFIG = {
+  pageWidth: 800,
+  pageHeight: 1000
+};
+
 export const Reader: React.FC = () => {
   const { 
-    getCurrentBook, 
+    currentBookId,
+    books,
     setBookProgress,
     highlightManager,
     showHighlights,
@@ -131,7 +137,7 @@ export const Reader: React.FC = () => {
     addCognitiveHeatmapPoint
   } = useAppStore();
 
-  const book = getCurrentBook();
+  const book = currentBookId ? books.get(currentBookId) : undefined;
   const [currentPage, setCurrentPage] = useState(book?.currentPage || 1);
   const [isSelecting, setIsSelecting] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -144,15 +150,20 @@ export const Reader: React.FC = () => {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const totalPages = book?.totalPages || 5;
+  const lastBookIdRef = useRef<string | null>(null);
+  const lastSavedPageRef = useRef<number>(1);
 
   useEffect(() => {
-    if (book) {
+    if (book && book.id !== lastBookIdRef.current) {
+      lastBookIdRef.current = book.id;
+      lastSavedPageRef.current = book.currentPage;
       setCurrentPage(book.currentPage);
     }
   }, [book]);
 
   useEffect(() => {
-    if (book) {
+    if (book && currentPage !== lastSavedPageRef.current) {
+      lastSavedPageRef.current = currentPage;
       setBookProgress(book.id, currentPage);
       addCognitiveHeatmapPoint({
         bookId: book.id,
@@ -169,15 +180,15 @@ export const Reader: React.FC = () => {
   }, []);
 
   const handleSelection = useCallback(() => {
-    const selection = window.getSelection();
-    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
       setIsSelecting(false);
       setSelection(null);
       return;
     }
 
-    const range = selection.getRangeAt(0);
-    const selectedText = selection.toString().trim();
+    const range = sel.getRangeAt(0);
+    const selectedText = sel.toString().trim();
     
     if (!selectedText) {
       setIsSelecting(false);
@@ -233,14 +244,14 @@ export const Reader: React.FC = () => {
     setIsSelecting(false);
     setShowColorPicker(false);
     setNoteText('');
-  }, [selection, book, highlightManager, addCognitiveHeatmapPoint, currentPage]);
+  }, [selection, book, highlightManager, addCognitiveHeatmapPoint, currentPage, noteText]);
 
   const getPageHighlights = useCallback(() => {
     if (!book) return [];
     return highlightManager.getHighlightsByPage(book.id, currentPage);
   }, [book, currentPage, highlightManager]);
 
-  const renderPageContent = (pageNumber: number) => {
+  const renderPageContent = useCallback((pageNumber: number) => {
     const content = sampleBookContent[pageNumber] || `第 ${pageNumber} 页
 
 这是第 ${pageNumber} 页的内容。继续阅读更多精彩内容...
@@ -282,13 +293,113 @@ export const Reader: React.FC = () => {
         })}
       </div>
     );
-  };
+  }, [fontSize, lineHeight, handleSelection]);
 
-  const pageHighlights = getPageHighlights();
+  const pageHighlights = useMemo(() => getPageHighlights(), [getPageHighlights]);
 
-  const handleGoBack = () => {
+  const handleGoBack = useCallback(() => {
     window.location.hash = '#/library';
-  };
+  }, []);
+
+  const handleHighlightClick = useCallback((highlight: Highlight) => {
+    setSelectedHighlight(highlight);
+    setNoteText(highlight.note || '');
+    setShowNoteModal(true);
+  }, []);
+
+  const handleTocClick = useCallback((page: number) => {
+    setCurrentPage(page);
+  }, []);
+
+  const renderPage = useCallback((pageNumber: number) => {
+    return (
+      <div className="page-content-wrapper">
+        <div className="page-content">
+          {renderPageContent(pageNumber)}
+          
+          {showHighlights && pageNumber === currentPage && pageHighlights.map((highlight, index) => (
+            <motion.div
+              key={highlight.id}
+              className="highlight-overlay"
+              style={{
+                position: 'absolute',
+                left: (highlight.metadata as Array<{ x?: number; y?: number; width?: number; height?: number }>)?.[0]?.x || 50,
+                top: (highlight.metadata as Array<{ x?: number; y?: number; width?: number; height?: number }>)?.[0]?.y || 100 + index * 30,
+                width: (highlight.metadata as Array<{ x?: number; y?: number; width?: number; height?: number }>)?.[0]?.width || 300,
+                height: (highlight.metadata as Array<{ x?: number; y?: number; width?: number; height?: number }>)?.[0]?.height || 24,
+                backgroundColor: highlight.color.backgroundColor,
+                borderRadius: 4,
+                pointerEvents: 'auto',
+                cursor: 'pointer',
+                zIndex: 10
+              }}
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: index * 0.1 }}
+              onClick={() => handleHighlightClick(highlight)}
+            />
+          ))}
+        </div>
+
+        <div className="page-footer">
+          <span className="page-number">{pageNumber}</span>
+        </div>
+      </div>
+    );
+  }, [renderPageContent, showHighlights, currentPage, pageHighlights, handleHighlightClick]);
+
+  if (!book) {
+    return (
+      <div className="reader-page">
+        <div 
+          className="empty-reader-state"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: '100vh',
+            padding: '24px',
+            textAlign: 'center'
+          }}
+        >
+          <div style={{ fontSize: '64px', marginBottom: '16px' }}>📚</div>
+          <h2 style={{ marginBottom: '8px', color: '#1e293b' }}>请选择一本书</h2>
+          <p style={{ marginBottom: '24px', color: '#64748b' }}>
+            从书房中选择一本书开始阅读
+          </p>
+          <button
+            onClick={handleGoBack}
+            style={{
+              padding: '12px 24px',
+              background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+              color: 'white',
+              border: 'none',
+              borderRadius: '8px',
+              fontSize: '14px',
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+          >
+            前往书房
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const bookHighlights = useMemo(() => {
+    return highlightManager.getHighlightsByBook(book.id);
+  }, [highlightManager, book.id]);
+
+  const tocItems = useMemo(() => [
+    { title: '第一章 感知机', page: 1, level: 1 },
+    { title: '1.1 什么是感知机', page: 1, level: 2 },
+    { title: '1.2 简单的逻辑电路', page: 2, level: 2 },
+    { title: '1.3 感知机的实现', page: 3, level: 2 },
+    { title: '1.4 感知机的局限性', page: 4, level: 2 },
+    { title: '1.5 多层感知机', page: 5, level: 2 },
+  ], []);
 
   return (
     <div className="reader-page">
@@ -310,8 +421,8 @@ export const Reader: React.FC = () => {
           </motion.button>
           
           <div className="book-info">
-            <h1 className="book-title">{book?.title || '未知书籍'}</h1>
-            <p className="book-author">{book?.author}</p>
+            <h1 className="book-title">{book.title}</h1>
+            <p className="book-author">{book.author}</p>
           </div>
         </div>
 
@@ -347,48 +458,8 @@ export const Reader: React.FC = () => {
             totalPages={totalPages}
             initialPage={currentPage}
             onPageChange={handlePageChange}
-            config={{
-              pageWidth: 800,
-              pageHeight: 1000
-            }}
-            renderPage={(pageNumber) => (
-              <div className="page-content-wrapper">
-                <div className="page-content">
-                  {renderPageContent(pageNumber)}
-                  
-                  {showHighlights && pageNumber === currentPage && pageHighlights.map((highlight, index) => (
-                    <motion.div
-                      key={highlight.id}
-                      className="highlight-overlay"
-                      style={{
-                        position: 'absolute',
-                        left: highlight.metadata[0]?.x || 50,
-                        top: highlight.metadata[0]?.y || 100 + index * 30,
-                        width: highlight.metadata[0]?.width || 300,
-                        height: highlight.metadata[0]?.height || 24,
-                        backgroundColor: highlight.color.backgroundColor,
-                        borderRadius: 4,
-                        pointerEvents: 'auto',
-                        cursor: 'pointer',
-                        zIndex: 10
-                      }}
-                      initial={{ opacity: 0, scale: 0.8 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ delay: index * 0.1 }}
-                      onClick={() => {
-                        setSelectedHighlight(highlight);
-                        setNoteText(highlight.note || '');
-                        setShowNoteModal(true);
-                      }}
-                    />
-                  ))}
-                </div>
-
-                <div className="page-footer">
-                  <span className="page-number">{pageNumber}</span>
-                </div>
-              </div>
-            )}
+            config={PAGE_FLIP_CONFIG}
+            renderPage={renderPage}
           />
         </div>
 
@@ -418,17 +489,15 @@ export const Reader: React.FC = () => {
               <div className="sidebar-content">
                 {sidebarTab === 'highlights' && (
                   <div className="highlights-list">
-                    {book && highlightManager.getHighlightsByBook(book.id).length > 0 ? (
-                      highlightManager.getHighlightsByBook(book.id).map((highlight) => (
+                    {bookHighlights.length > 0 ? (
+                      bookHighlights.map((highlight) => (
                         <motion.div
                           key={highlight.id}
                           className="highlight-item"
                           style={{ borderLeftColor: highlight.color.backgroundColor }}
                           initial={{ opacity: 0, x: 20 }}
                           animate={{ opacity: 1, x: 0 }}
-                          onClick={() => {
-                            setCurrentPage(highlight.pageNumber);
-                          }}
+                          onClick={() => handleTocClick(highlight.pageNumber)}
                         >
                           <div className="highlight-text">{highlight.text}</div>
                           <div className="highlight-meta">
@@ -451,21 +520,14 @@ export const Reader: React.FC = () => {
 
                 {sidebarTab === 'toc' && (
                   <div className="toc-list">
-                    {[
-                      { title: '第一章 感知机', page: 1, level: 1 },
-                      { title: '1.1 什么是感知机', page: 1, level: 2 },
-                      { title: '1.2 简单的逻辑电路', page: 2, level: 2 },
-                      { title: '1.3 感知机的实现', page: 3, level: 2 },
-                      { title: '1.4 感知机的局限性', page: 4, level: 2 },
-                      { title: '1.5 多层感知机', page: 5, level: 2 },
-                    ].map((item, index) => (
+                    {tocItems.map((item, index) => (
                       <motion.div
                         key={index}
                         className={`toc-item level-${item.level}`}
                         initial={{ opacity: 0, x: 20 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: index * 0.05 }}
-                        onClick={() => setCurrentPage(item.page)}
+                        onClick={() => handleTocClick(item.page)}
                       >
                         <span className="toc-title">{item.title}</span>
                         <span className="toc-page">{item.page}</span>
@@ -477,11 +539,11 @@ export const Reader: React.FC = () => {
                 {sidebarTab === 'stats' && (
                   <div className="stats-panel">
                     <div className="stat-card">
-                      <div className="stat-value">{book?.progress || 0}%</div>
+                      <div className="stat-value">{book.progress || 0}%</div>
                       <div className="stat-label">阅读进度</div>
                     </div>
                     <div className="stat-card">
-                      <div className="stat-value">{book ? highlightManager.getHighlightsByBook(book.id).length : 0}</div>
+                      <div className="stat-value">{bookHighlights.length}</div>
                       <div className="stat-label">高亮数量</div>
                     </div>
                     <div className="stat-card">

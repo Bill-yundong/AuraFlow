@@ -364,7 +364,7 @@ export class HighlightManager {
       const pageKey = `${highlight.bookId}:${highlight.pageNumber}`;
       highlightsByPage[pageKey] = (highlightsByPage[pageKey] || 0) + 1;
 
-      pageCounts.set(pageKey, (pageCounts.get(pageKey) || 0) + 1;
+      pageCounts.set(pageKey, (pageCounts.get(pageKey) || 0) + 1);
 
       for (const tag of highlight.tags) {
         tagCounts[tag] = (tagCounts[tag] || 0) + 1;

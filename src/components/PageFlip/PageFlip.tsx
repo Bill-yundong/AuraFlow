@@ -1,7 +1,7 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
-import { motion, useAnimation, AnimatePresence } from 'framer-motion';
-import { PageFlipPhysics, DEFAULT_FLIP_CONFIG } from '../../engines/pageFlip/PageFlipPhysics';
-import type { PageRenderData, PageFlipConfig } from '../../engines/pageFlip/types';
+import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { DEFAULT_FLIP_CONFIG } from '../../engines/pageFlip/PageFlipPhysics';
+import type { PageFlipConfig } from '../../engines/pageFlip/types';
 import './PageFlip.css';
 
 interface PageFlipProps {
@@ -15,6 +15,8 @@ interface PageFlipProps {
   className?: string;
 }
 
+type Direction = 'left' | 'right';
+
 export const PageFlip: React.FC<PageFlipProps> = ({
   totalPages,
   initialPage = 1,
@@ -26,221 +28,113 @@ export const PageFlip: React.FC<PageFlipProps> = ({
   className = ''
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const physicsRef = useRef<PageFlipPhysics | null>(null);
-  const animationControls = useAnimation();
   
   const [currentPage, setCurrentPage] = useState(initialPage);
-  const [renderData, setRenderData] = useState<{
-    currentPage: PageRenderData;
-    nextPage: PageRenderData | null;
-    prevPage: PageRenderData | null;
-    flippingPage: PageRenderData | null;
-  } | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [dimensions, setDimensions] = useState({ width: 400, height: 600 });
+  const [direction, setDirection] = useState<Direction>('right');
+  const [isAnimating, setIsAnimating] = useState(false);
 
-  const fullConfig: PageFlipConfig = {
+  const onFlipStartRef = useRef(onFlipStart);
+  const onFlipEndRef = useRef(onFlipEnd);
+  const onPageChangeRef = useRef(onPageChange);
+  
+  useEffect(() => {
+    onFlipStartRef.current = onFlipStart;
+    onFlipEndRef.current = onFlipEnd;
+    onPageChangeRef.current = onPageChange;
+  }, [onFlipStart, onFlipEnd, onPageChange]);
+
+  const fullConfig: PageFlipConfig = useMemo(() => ({
     ...DEFAULT_FLIP_CONFIG,
-    ...config,
-    pageWidth: config.pageWidth || dimensions.width,
-    pageHeight: config.pageHeight || dimensions.height
-  };
+    ...config
+  }), [config]);
 
   useEffect(() => {
-    const physics = new PageFlipPhysics(fullConfig);
-    physics.setTotalPages(totalPages);
-    physics.setCurrentPage(initialPage);
-    physicsRef.current = physics;
-
-    const unsubscribe = physics.onFlip((event) => {
-      if (event.type === 'start' && onFlipStart) {
-        const direction = event.toPage > event.fromPage ? 'right' : 'left';
-        onFlipStart({
-          fromPage: event.fromPage,
-          toPage: event.toPage,
-          direction
-        });
-      }
-      
-      if (event.type === 'end' || event.type === 'cancel') {
-        const newPage = physics.getCurrentPage();
-        setCurrentPage(newPage);
-        
-        if (event.type === 'end' && onFlipEnd) {
-          onFlipEnd({
-            fromPage: event.fromPage,
-            toPage: event.toPage
-          });
-        }
-        
-        if (onPageChange && event.type === 'end') {
-          onPageChange(newPage);
-        }
-      }
-
-      setRenderData(physics.getPageRenderData());
-    });
-
-    setRenderData(physics.getPageRenderData());
-
-    return () => {
-      unsubscribe();
-      physics.destroy();
-    };
-  }, [totalPages, initialPage, fullConfig, onFlipStart, onFlipEnd, onPageChange]);
-
-  useEffect(() => {
-    const updateDimensions = () => {
-      if (containerRef.current) {
-        const { width, height } = containerRef.current.getBoundingClientRect();
-        setDimensions({
-          width: width || 400,
-          height: height || 600
-        });
-      }
-    };
-
-    updateDimensions();
-    window.addEventListener('resize', updateDimensions);
-    
-    return () => window.removeEventListener('resize', updateDimensions);
-  }, []);
-
-  const getEventCoordinates = useCallback((e: React.MouseEvent | React.TouchEvent | MouseEvent | TouchEvent) => {
-    if (!containerRef.current) return { x: 0, y: 0 };
-    
-    const rect = containerRef.current.getBoundingClientRect();
-    let clientX: number, clientY: number;
-
-    if ('touches' in e) {
-      clientX = e.touches[0]?.clientX || 0;
-      clientY = e.touches[0]?.clientY || 0;
-    } else {
-      clientX = e.clientX;
-      clientY = e.clientY;
+    if (initialPage >= 1 && initialPage <= totalPages) {
+      setCurrentPage(initialPage);
     }
+  }, [initialPage, totalPages]);
 
-    return {
-      x: clientX - rect.left,
-      y: clientY - rect.top
-    };
-  }, []);
-
-  const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    if (!physicsRef.current) return;
-    
-    const { x, y } = getEventCoordinates(e);
-    physicsRef.current.startDrag(x, y);
-    setIsDragging(true);
-  }, [getEventCoordinates]);
-
-  const handleMouseMove = useCallback((e: React.MouseEvent) => {
-    if (!physicsRef.current || !isDragging) return;
-    
-    const { x, y } = getEventCoordinates(e);
-    physicsRef.current.updateDrag(x, y);
-    setRenderData(physicsRef.current.getPageRenderData());
-  }, [isDragging, getEventCoordinates]);
-
-  const handleMouseUp = useCallback(() => {
-    if (!physicsRef.current || !isDragging) return;
-    
-    physicsRef.current.endDrag();
-    setIsDragging(false);
-  }, [isDragging]);
-
-  const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    if (!physicsRef.current) return;
-    
-    const { x, y } = getEventCoordinates(e);
-    physicsRef.current.startDrag(x, y);
-    setIsDragging(true);
-  }, [getEventCoordinates]);
-
-  const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!physicsRef.current || !isDragging) return;
-    
-    const { x, y } = getEventCoordinates(e);
-    physicsRef.current.updateDrag(x, y);
-    setRenderData(physicsRef.current.getPageRenderData());
-  }, [isDragging, getEventCoordinates]);
-
-  const handleTouchEnd = useCallback(() => {
-    if (!physicsRef.current || !isDragging) return;
-    
-    physicsRef.current.endDrag();
-    setIsDragging(false);
-  }, [isDragging]);
-
-  const flipNext = useCallback(() => {
-    if (!physicsRef.current) return;
-    physicsRef.current.flipNext();
-  }, []);
-
-  const flipPrev = useCallback(() => {
-    if (!physicsRef.current) return;
-    physicsRef.current.flipPrev();
-  }, []);
-
-  const goToPage = useCallback((page: number) => {
-    if (!physicsRef.current) return;
-    
-    const current = physicsRef.current.getCurrentPage();
-    if (page === current) return;
-    
-    if (page > current) {
-      for (let i = current; i < page; i++) {
-        physicsRef.current.flipNext();
-      }
-    } else {
-      for (let i = current; i > page; i--) {
-        physicsRef.current.flipPrev();
-      }
-    }
-  }, []);
-
-  const defaultRenderPage = (pageNumber: number) => (
+  const defaultRenderPage = useCallback((pageNumber: number) => (
     <div className="default-page-content">
       <h2>第 {pageNumber} 页</h2>
-      <p>这是第 {pageNumber} 页的默认内容。</p>
-      <p>通过 renderPage 属来自定义页面渲染。</p>
+      <p>这是第 {pageNumber} 页的内容。</p>
+      <p>通过 renderPage 属性来自定义页面渲染。</p>
     </div>
-  );
+  ), []);
+
+  const goToPage = useCallback((page: number) => {
+    if (isAnimating) return;
+    if (page < 1 || page > totalPages) return;
+    if (page === currentPage) return;
+    
+    const newDirection: Direction = page > currentPage ? 'right' : 'left';
+    const fromPage = currentPage;
+    const toPage = page;
+    
+    setDirection(newDirection);
+    setIsAnimating(true);
+    
+    if (onFlipStartRef.current) {
+      onFlipStartRef.current({
+        fromPage,
+        toPage,
+        direction: newDirection
+      });
+    }
+    
+    setCurrentPage(page);
+    
+    setTimeout(() => {
+      setIsAnimating(false);
+      if (onFlipEndRef.current) {
+        onFlipEndRef.current({
+          fromPage,
+          toPage
+        });
+      }
+      if (onPageChangeRef.current) {
+        onPageChangeRef.current(page);
+      }
+    }, 300);
+  }, [currentPage, totalPages, isAnimating]);
 
   const pageVariants = {
-    initial: (direction: 'left' | 'right') => ({
-      x: direction === 'right' ? '100%' : '-100%',
+    initial: (dir: Direction) => ({
+      x: dir === 'right' ? '100%' : '-100%',
       opacity: 0,
-      rotateY: direction === 'right' ? -90 : 90
+      scale: 0.95
     }),
     animate: {
       x: 0,
       opacity: 1,
-      rotateY: 0,
+      scale: 1,
       transition: {
         type: 'spring',
-        stiffness: 300,
-        damping: 30
+        stiffness: 200,
+        damping: 25
       }
     },
-    exit: (direction: 'left' | 'right') => ({
-      x: direction === 'right' ? '-100%' : '100%',
+    exit: (dir: Direction) => ({
+      x: dir === 'right' ? '-100%' : '100%',
       opacity: 0,
-      rotateY: direction === 'right' ? 90 : -90,
+      scale: 0.95,
       transition: {
         type: 'spring',
-        stiffness: 300,
-        damping: 30
+        stiffness: 200,
+        damping: 25
       }
     })
   };
 
-  const getFlipDirection = (): 'left' | 'right' => {
-    if (renderData?.flippingPage) {
-      return renderData.flippingPage.transform.rotateY < 0 ? 'right' : 'left';
+  const handleNavigationClick = useCallback((dir: Direction) => {
+    if (isAnimating) return;
+    
+    if (dir === 'right' && currentPage < totalPages) {
+      goToPage(currentPage + 1);
+    } else if (dir === 'left' && currentPage > 1) {
+      goToPage(currentPage - 1);
     }
-    return 'right';
-  };
+  }, [currentPage, totalPages, isAnimating, goToPage]);
 
   return (
     <div 
@@ -250,30 +144,21 @@ export const PageFlip: React.FC<PageFlipProps> = ({
         width: '100%',
         height: '100%',
         position: 'relative',
-        perspective: '1500px',
         overflow: 'hidden'
       }}
-      onMouseDown={handleMouseDown}
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onMouseLeave={handleMouseUp}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
     >
       <div 
         className="page-flip-stage"
         style={{
           width: '100%',
           height: '100%',
-          position: 'relative',
-          transformStyle: 'preserve-3d'
+          position: 'relative'
         }}
       >
-        <AnimatePresence mode="wait" custom={getFlipDirection()}>
+        <AnimatePresence mode="wait" custom={direction}>
           <motion.div
             key={currentPage}
-            custom={getFlipDirection()}
+            custom={direction}
             variants={pageVariants}
             initial="initial"
             animate="animate"
@@ -282,9 +167,7 @@ export const PageFlip: React.FC<PageFlipProps> = ({
             style={{
               position: 'absolute',
               width: '100%',
-              height: '100%',
-              backfaceVisibility: 'hidden',
-              transformStyle: 'preserve-3d'
+              height: '100%'
             }}
           >
             <div 
@@ -316,127 +199,15 @@ export const PageFlip: React.FC<PageFlipProps> = ({
                 position: 'relative',
                 width: '100%',
                 height: '100%',
-                padding: '20px',
+                padding: '24px',
                 boxSizing: 'border-box',
-                overflow: 'hidden'
+                overflow: 'auto'
               }}
             >
               {renderPage ? renderPage(currentPage) : defaultRenderPage(currentPage)}
             </div>
           </motion.div>
         </AnimatePresence>
-
-        {renderData?.flippingPage && (
-          <motion.div
-            className="flipping-page"
-            style={{
-              position: 'absolute',
-              width: '100%',
-              height: '100%',
-              transformStyle: 'preserve-3d',
-              transform: `
-                perspective(${renderData.flippingPage.transform.perspective}px)
-                rotateY(${renderData.flippingPage.transform.rotateY}deg)
-              `,
-              transformOrigin: renderData.flippingPage.transform.rotateY < 0 ? 'left center' : 'right center',
-              clipPath: renderData.flippingPage.clipPath,
-              backfaceVisibility: 'hidden'
-            }}
-            animate={{
-              rotateY: renderData.flippingPage.transform.rotateY,
-              opacity: renderData.flippingPage.opacity
-            }}
-            transition={{
-              type: 'spring',
-              stiffness: 200,
-              damping: 25
-            }}
-          >
-            <div 
-              className="flipping-page-background"
-              style={{
-                position: 'absolute',
-                width: '100%',
-                height: '100%',
-                backgroundColor: fullConfig.pageColor,
-                boxShadow: `
-                  ${renderData.flippingPage.shadow.offsetX}px 
-                  ${renderData.flippingPage.shadow.offsetY}px 
-                  ${renderData.flippingPage.shadow.blur}px 
-                  ${renderData.flippingPage.shadow.color}
-                `
-              }}
-            />
-            <div 
-              className="flipping-page-inner"
-              style={{
-                position: 'relative',
-                width: '100%',
-                height: '100%',
-                padding: '20px',
-                boxSizing: 'border-box',
-                overflow: 'hidden',
-                transform: renderData.flippingPage.isFront ? 'none' : 'scaleX(-1)'
-              }}
-            >
-              {renderPage ? renderPage(renderData.flippingPage.pageNumber) : defaultRenderPage(renderData.flippingPage.pageNumber)}
-            </div>
-          </motion.div>
-        )}
-
-        {renderData?.nextPage && renderData.nextPage.opacity > 0 && (
-          <motion.div
-            className="next-page-preview"
-            style={{
-              position: 'absolute',
-              width: '100%',
-              height: '100%',
-              opacity: renderData.nextPage.opacity,
-              zIndex: -1
-            }}
-          >
-            <div 
-              className="next-page-inner"
-              style={{
-                position: 'relative',
-                width: '100%',
-                height: '100%',
-                padding: '20px',
-                boxSizing: 'border-box',
-                overflow: 'hidden'
-              }}
-            >
-              {renderPage ? renderPage(renderData.nextPage.pageNumber) : defaultRenderPage(renderData.nextPage.pageNumber)}
-            </div>
-          </motion.div>
-        )}
-
-        {renderData?.prevPage && renderData.prevPage.opacity > 0 && (
-          <motion.div
-            className="prev-page-preview"
-            style={{
-              position: 'absolute',
-              width: '100%',
-              height: '100%',
-              opacity: renderData.prevPage.opacity,
-              zIndex: -1
-            }}
-          >
-            <div 
-              className="prev-page-inner"
-              style={{
-                position: 'relative',
-                width: '100%',
-                height: '100%',
-                padding: '20px',
-                boxSizing: 'border-box',
-                overflow: 'hidden'
-              }}
-            >
-              {renderPage ? renderPage(renderData.prevPage.pageNumber) : defaultRenderPage(renderData.prevPage.pageNumber)}
-            </div>
-          </motion.div>
-        )}
       </div>
 
       <div className="page-navigation-hint">
@@ -446,10 +217,7 @@ export const PageFlip: React.FC<PageFlipProps> = ({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               className="hint-icon"
-              onClick={(e) => {
-                e.stopPropagation();
-                flipPrev();
-              }}
+              onClick={() => handleNavigationClick('left')}
             >
               ◀
             </motion.div>
@@ -461,10 +229,7 @@ export const PageFlip: React.FC<PageFlipProps> = ({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               className="hint-icon"
-              onClick={(e) => {
-                e.stopPropagation();
-                flipNext();
-              }}
+              onClick={() => handleNavigationClick('right')}
             >
               ▶
             </motion.div>
