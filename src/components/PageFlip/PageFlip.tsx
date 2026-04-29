@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { DEFAULT_FLIP_CONFIG } from '../../engines/pageFlip/PageFlipPhysics';
 import type { PageFlipConfig } from '../../engines/pageFlip/types';
 import './PageFlip.css';
@@ -113,17 +113,7 @@ export const PageFlip: React.FC<PageFlipProps> = ({
         stiffness: 200,
         damping: 25
       }
-    },
-    exit: (dir: Direction) => ({
-      x: dir === 'right' ? '-100%' : '100%',
-      opacity: 0,
-      scale: 0.95,
-      transition: {
-        type: 'spring',
-        stiffness: 200,
-        damping: 25
-      }
-    })
+    }
   };
 
   const handleNavigationClick = useCallback((dir: Direction) => {
@@ -135,6 +125,10 @@ export const PageFlip: React.FC<PageFlipProps> = ({
       goToPage(currentPage - 1);
     }
   }, [currentPage, totalPages, isAnimating, goToPage]);
+
+  const pageContent = useMemo(() => {
+    return renderPage ? renderPage(currentPage) : defaultRenderPage(currentPage);
+  }, [renderPage, currentPage, defaultRenderPage]);
 
   return (
     <div 
@@ -155,59 +149,56 @@ export const PageFlip: React.FC<PageFlipProps> = ({
           position: 'relative'
         }}
       >
-        <AnimatePresence mode="wait" custom={direction}>
-          <motion.div
-            key={currentPage}
-            custom={direction}
-            variants={pageVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            className="page-content-wrapper"
+        <motion.div
+          key={currentPage}
+          custom={direction}
+          variants={pageVariants}
+          initial="initial"
+          animate="animate"
+          className="page-content-wrapper"
+          style={{
+            position: 'absolute',
+            width: '100%',
+            height: '100%'
+          }}
+        >
+          <div 
+            className="page-background"
             style={{
               position: 'absolute',
               width: '100%',
-              height: '100%'
+              height: '100%',
+              backgroundColor: fullConfig.pageColor,
+              boxShadow: '0 2px 10px rgba(0, 0, 0, 0.1)',
+              borderRadius: `${fullConfig.cornerRadius}px`
+            }}
+          />
+          <div 
+            className="page-spine"
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              width: `${fullConfig.spineWidth}px`,
+              height: '100%',
+              background: 'linear-gradient(to right, rgba(0,0,0,0.1), transparent)',
+              borderRadius: `${fullConfig.cornerRadius}px 0 0 ${fullConfig.cornerRadius}px`
+            }}
+          />
+          <div 
+            className="page-inner"
+            style={{
+              position: 'relative',
+              width: '100%',
+              height: '100%',
+              padding: '24px',
+              boxSizing: 'border-box',
+              overflow: 'auto'
             }}
           >
-            <div 
-              className="page-background"
-              style={{
-                position: 'absolute',
-                width: '100%',
-                height: '100%',
-                backgroundColor: fullConfig.pageColor,
-                boxShadow: '0 2px 10px rgba(0, 0, 0, 0.1)',
-                borderRadius: `${fullConfig.cornerRadius}px`
-              }}
-            />
-            <div 
-              className="page-spine"
-              style={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                width: `${fullConfig.spineWidth}px`,
-                height: '100%',
-                background: 'linear-gradient(to right, rgba(0,0,0,0.1), transparent)',
-                borderRadius: `${fullConfig.cornerRadius}px 0 0 ${fullConfig.cornerRadius}px`
-              }}
-            />
-            <div 
-              className="page-inner"
-              style={{
-                position: 'relative',
-                width: '100%',
-                height: '100%',
-                padding: '24px',
-                boxSizing: 'border-box',
-                overflow: 'auto'
-              }}
-            >
-              {renderPage ? renderPage(currentPage) : defaultRenderPage(currentPage)}
-            </div>
-          </motion.div>
-        </AnimatePresence>
+            {pageContent}
+          </div>
+        </motion.div>
       </div>
 
       <div className="page-navigation-hint">

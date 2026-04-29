@@ -4,6 +4,8 @@
   flex-direction: column;
   background: #f5f5f5;
   overflow: hidden;
+  padding-bottom: 64px;
+  box-sizing: border-box;
 }
 
 .reader-header {
